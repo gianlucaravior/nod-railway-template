@@ -34,12 +34,15 @@ view = call("GET", "/api/models")
 conn = next(c for c in view["connections"] if c["provider"] == "anthropic")
 call("PUT", "/api/models/selection", {"connectionId": conn["id"], "modelId": "claude-haiku-5-5", "effort": "low"})
 
-task = ("Two quick checks, no need to ask me first. 1) In your Linux workspace run "
-        "python3 -c 'import platform; print(6*7, platform.system())' and save its output to answer.txt, "
-        "then show me the file contents. 2) Open https://example.com in your browser and tell me the page's main heading.")
+# Since 0.9.2 the browser tool exists only inside tasks (src/runtime/tools.ts `work`), so ask for one.
+task = ("Use your task tool to start a task now, no need to ask me first. In that task: 1) in your Linux workspace run "
+        "python3 -c 'import platform; print(6*7, platform.system())', save its output to answer.txt and show me the "
+        "file contents. 2) Use the browser tool to open https://example.com and tell me the exact text of the link on the "
+        "rendered page.")
+before = {m["id"] for m in call("GET", "/api/messages")["messages"]}  # judge only this run's replies
 sent = call("POST", "/api/messages", {"text": task})
 print("sent", json.dumps(sent)[:200])
-seen = set()
+seen = set(before)
 deadline = time.time() + 420
 while time.time() < deadline:
     time.sleep(10)
@@ -49,9 +52,11 @@ while time.time() < deadline:
         if m.get("role") == "assistant" and m["id"] not in seen and (m.get("text") or m.get("content")):
             seen.add(m["id"])
             print("\nASSISTANT:", (m.get("text") or json.dumps(m.get("content")))[:1500])
-    text = json.dumps(items)
-    if "42 Linux" in text and ("Example Domain" in text or "documentation examples" in text):
-        print("\nE2E PASS: workspace (42 Linux) and browser (Example Domain) both answered")
+    text = json.dumps([m for m in items if m["id"] not in before])
+    browser = (call("GET", "/api/browser") or {}).get("currentBrowser") or {}
+    # "Learn more" is only in the rendered page, and a succeeded browser session proves the relay was used.
+    if "42 Linux" in text and "Learn more" in text and browser.get("status") == "succeeded":
+        print("\nE2E PASS: workspace (42 Linux) and browser (rendered link, session succeeded) both answered")
         sys.exit(0)
 print("\nE2E INCOMPLETE")
 sys.exit(1)
