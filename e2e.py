@@ -34,7 +34,7 @@ view = call("GET", "/api/models")
 conn = next(c for c in view["connections"] if c["provider"] == "anthropic")
 call("PUT", "/api/models/selection", {"connectionId": conn["id"], "modelId": "claude-haiku-5-5", "effort": "low"})
 
-# Since 0.9.2 the browser tool exists only inside tasks (src/runtime/tools.ts `work`), so ask for one.
+# 0.9.2 had the browser tool only inside tasks; 0.9.7 gives it back to chat (#1482). A task exercises both paths.
 task = ("Use your task tool to start a task now, no need to ask me first. In that task: 1) in your Linux workspace run "
         "python3 -c 'import platform; print(6*7, platform.system())', save its output to answer.txt and show me the "
         "file contents. 2) Use the browser tool to open https://example.com and tell me the exact text of the link on the "
