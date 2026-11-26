@@ -14,6 +14,14 @@ const sheet = JSON.parse(read('template.json'));
 
 test('NOD_VERSION is a nod-v tag', () => assert.match(tag, /^nod-v\d+\.\d+\.\d+$/));
 
+// Latest upstream release at the last bump (gh release list -R n8n-io/nod). Raise it on every bump.
+const LATEST = [0, 9, 7];
+test('pin is at least the latest audited upstream release', () => {
+  const v = version.split('.').map(Number);
+  const cmp = v.findIndex((n, i) => n !== LATEST[i]);
+  assert.ok(cmp === -1 || v[cmp] > LATEST[cmp], `${version} < ${LATEST.join('.')}`);
+});
+
 test('template images use the pinned version', () => {
   for (const name of ['Nod', 'Workspace', 'Browser']) {
     const image = sheet.services[name].source.image;
