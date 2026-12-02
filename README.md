@@ -75,6 +75,8 @@ Die GHCR-Pakete dieses Forks können privat sein. Für einen privaten Fork brauc
 
 ## Sicherheitshinweise
 
+Der Image-Workflow baut die gepinnte Nod-Version mit Debian 13 (Trixie), installiert verfügbare Debian-Updates und aktualisiert die betroffenen Node- und Python-Abhängigkeiten vor dem Build. Trivy blockiert die Veröffentlichung bei kritischen Schwachstellen mit verfügbarem Fix; Befunde ohne Fix bleiben im Scanbericht sichtbar. Im Workspace ist der yt-dlp-Extractor für Shahid deaktiviert, weil Upstream dafür Zugangsdaten mitliefert. Andere yt-dlp-Quellen bleiben verfügbar.
+
 Der Runtime-Container bindet `/var/run/docker.sock` ein. Der Proxy begrenzt die Docker-API auf die vom Nod-Server benötigten Operationen für Workspace und Browser; der Nod-Server selbst erhält den Socket nicht. Der Socket bleibt dennoch eine hochprivilegierte Host-Schnittstelle: Den Runtime-Dienst ausschließlich am internen `control`-Netz betreiben, seine Proxy-Regeln aktuell halten und keine untrusted Personen auf diese Installation zugreifen lassen. Der Nod-Zugangstoken gewährt vollen Zugriff auf die persönliche Assistenz.
 
 Die `workspace-network`-Firewall aus Upstream blockiert private und reservierte IPv4-Ziele sowie externe IPv6-Ziele aus dem Workspace. Sie nicht entfernen oder durch eine normale direkte Workspace-Netzverbindung ersetzen.

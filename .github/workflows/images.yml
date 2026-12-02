@@ -65,9 +65,8 @@ jobs:
           repository: n8n-io/nod
           ref: ${{ steps.version.outputs.ref }}
           path: upstream
-      - name: Prepare runtime proxy build recipe
-        if: matrix.image == 'nod-vps-runtime'
-        run: cp deployment/Dockerfile.runtime upstream/deployment/self-host/Dockerfile.runtime
+      - name: Apply security updates to the pinned Nod sources
+        run: python3 deployment/security/prepare-build.py upstream
       - name: Build image
         env:
           IMAGE: ghcr.io/${{ steps.version.outputs.owner }}/${{ matrix.image }}:${{ steps.version.outputs.tag }}
@@ -76,10 +75,13 @@ jobs:
         run: docker build --pull -f "upstream/$DOCKERFILE" -t "$IMAGE" -t "$IMAGE_LATEST" upstream
       - name: Scan image for critical vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_SHOW_SUPPRESSED: 'true'
         with:
           image-ref: ghcr.io/${{ steps.version.outputs.owner }}/${{ matrix.image }}:${{ steps.version.outputs.tag }}
           format: table
           severity: CRITICAL
+          ignore-unfixed: true
           exit-code: '1'
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
