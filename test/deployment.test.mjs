@@ -89,5 +89,5 @@ test('the deployment has no obsolete platform artifacts', () => {
     'test/compose.yaml',
   ]) assert.equal(existsSync(join(root, path)), false, `${path} should be removed`);
   assert.match(read('deployment/Dockerfile.runtime'), /COPY deployment\/self-host\/docker-proxy\.mjs/);
-  assert.match(workflow, /cp deployment\/Dockerfile\.runtime upstream\/deployment\/self-host\/Dockerfile\.runtime/);
+  assert.match(workflow, /python3 deployment\/security\/prepare-build\.py upstream/);
 });
