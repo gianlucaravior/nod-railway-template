@@ -20,6 +20,12 @@ on:
       - example.env
       - test/**
   workflow_dispatch:
+    inputs:
+      target:
+        description: Images to rebuild
+        type: choice
+        options: [all, workspace]
+        default: all
 
 permissions:
   contents: read
@@ -28,10 +34,29 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.value }}
     steps:
       - uses: actions/checkout@v4
       - name: Validate deployment contract
         run: node --test test/*.test.mjs
+      - name: Select images to build
+        id: matrix
+        if: github.event_name != 'pull_request'
+        env:
+          TARGET: ${{ inputs.target || 'all' }}
+        run: |
+          matrix=$(jq -cn --arg target "$TARGET" '
+            {include: [
+              {image: "nod-vps-server", dockerfile: "deployment/self-host/Dockerfile"},
+              {image: "nod-vps-workspace", dockerfile: "Dockerfile.workspace"},
+              {image: "nod-vps-browser", dockerfile: "Dockerfile.browser"},
+              {image: "nod-vps-runtime", dockerfile: "deployment/self-host/Dockerfile.runtime"}
+            ] | map(select($target == "all" or .image == ("nod-vps-" + $target)))}
+            | select(.include | length > 0)'
+          )
+          test -n "$matrix"
+          echo "value=$matrix" >> "$GITHUB_OUTPUT"
 
   build:
     if: github.event_name != 'pull_request'
@@ -39,16 +64,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - image: nod-vps-server
-            dockerfile: deployment/self-host/Dockerfile
-          - image: nod-vps-workspace
-            dockerfile: Dockerfile.workspace
-          - image: nod-vps-browser
-            dockerfile: Dockerfile.browser
-          - image: nod-vps-runtime
-            dockerfile: deployment/self-host/Dockerfile.runtime
+      matrix: ${{ fromJSON(needs.validate.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - name: Read pinned Nod version
