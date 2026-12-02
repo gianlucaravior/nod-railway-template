@@ -75,7 +75,7 @@ jobs:
           DOCKERFILE: ${{ matrix.dockerfile }}
         run: docker build --pull -f "upstream/$DOCKERFILE" -t "$IMAGE" -t "$IMAGE_LATEST" upstream
       - name: Scan image for critical vulnerabilities
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ghcr.io/${{ steps.version.outputs.owner }}/${{ matrix.image }}:${{ steps.version.outputs.tag }}
           format: table

@@ -25,7 +25,7 @@ test('all Nod images use the fixed GHCR owner and latest tag', () => {
     assert.ok(compose.includes(reference), `missing pinned image reference ${reference}`);
     assert.ok(workflow.includes(`nod-vps-${image}`));
   }
-  assert.match(workflow, /aquasecurity\/trivy-action/);
+  assert.match(workflow, /aquasecurity\/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0\.36\.0/);
 });
 
 test('only the Nod server joins the pre-existing cloudflared network', () => {
