@@ -43,8 +43,11 @@ lockfile.write_text(lock.replace(old_integrity, new_integrity).replace('override
 workspace = upstream / 'pnpm-workspace.yaml'
 workspace.write_text(workspace.read_text().replace('overrides:\n', 'overrides:\n' + override, 1))
 
-for package, old_version, lock_name in (('pillow', '12.3.0', 'workspace-artifacts.txt'),
-                                         ('brotli', '1.2.0', 'workspace-video.txt')):
+for package, old_version, lock_name in (
+    ('pillow', '12.3.0', 'workspace-artifacts.txt'),
+    ('brotli', '1.2.0', 'workspace-video.txt'),
+    ('certifi', '2026.7.22', 'workspace-video.txt'),  # GHSA-6q48-6c7w-9gw2
+):
     path = upstream / 'src/providers/docker' / lock_name
     pin = (security / f'{package}.txt').read_text()
     updated, count = re.subn(
