@@ -2,7 +2,7 @@ name: Container images
 
 on:
   push:
-    branches: [main]
+    branches: [main, vps]
     paths:
       - deployment/**
       - .github/workflows/images.yml
@@ -11,7 +11,7 @@ on:
       - example.env
       - test/**
   pull_request:
-    branches: [main]
+    branches: [main, vps]
     paths:
       - deployment/**
       - .github/workflows/images.yml
@@ -71,8 +71,9 @@ jobs:
       - name: Build image
         env:
           IMAGE: ghcr.io/${{ steps.version.outputs.owner }}/${{ matrix.image }}:${{ steps.version.outputs.tag }}
+          IMAGE_LATEST: ghcr.io/${{ steps.version.outputs.owner }}/${{ matrix.image }}:latest
           DOCKERFILE: ${{ matrix.dockerfile }}
-        run: docker build --pull -f "upstream/$DOCKERFILE" -t "$IMAGE" upstream
+        run: docker build --pull -f "upstream/$DOCKERFILE" -t "$IMAGE" -t "$IMAGE_LATEST" upstream
       - name: Scan image for critical vulnerabilities
         uses: aquasecurity/trivy-action@0.28.0
         with:
@@ -82,5 +83,7 @@ jobs:
           exit-code: '1'
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - name: Push versioned image
-        run: docker push "ghcr.io/${{ steps.version.outputs.owner }}/${{ matrix.image }}:${{ steps.version.outputs.tag }}"
+      - name: Push versioned and latest images
+        run: |
+          docker push "ghcr.io/${{ steps.version.outputs.owner }}/${{ matrix.image }}:${{ steps.version.outputs.tag }}"
+          docker push "ghcr.io/${{ steps.version.outputs.owner }}/${{ matrix.image }}:latest"

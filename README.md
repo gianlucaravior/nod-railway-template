@@ -20,13 +20,13 @@ Ein GitHub-Template, um [Nod](https://github.com/n8n-io/nod) auf einem eigenen V
 ## Bereitstellung
 
 1. Im GitHub-Repository **Use this template** wählen, ein neues Repository erstellen, dort GitHub Actions aktivieren und das Repository klonen.
-2. `example.env` nach `.env` kopieren. `NOD_IMAGE_OWNER` auf den kleingeschriebenen GitHub-Benutzer oder die Organisation setzen, unter der die Actions die Container-Pakete veröffentlichen.
+2. `example.env` nach `.env` kopieren. Image-Eigentümer und `latest`-Tag sind für dieses Repository direkt in `compose.yaml` festgelegt; für ein Template unter einem anderen GitHub-Eigentümer siehe den Hinweis unter „ServerKit“.
 3. Die drei Secrets generieren und in `.env` eintragen:
 
    ```sh
    openssl rand -hex 32  # NOD_AUTH_TOKEN
    openssl rand -base64 32  # NOD_VAULT_KEY (genau 32 dekodierte Bytes)
-   openssl rand -hex 32  # NOD_POSTGRES_PASSWORD
+   openssl rand -hex 32  # POSTGRES_PASSWORD
    ```
 
    Werte nicht committen oder in Logs/Chats teilen. Eine vorhandene Installation muss ihren bisherigen Vault-Schlüssel beibehalten.
@@ -40,8 +40,8 @@ Ein GitHub-Template, um [Nod](https://github.com/n8n-io/nod) auf einem eigenen V
 
    Den zweiten Befehl nur ausführen, wenn cloudflared noch nicht mit dem Netzwerk verbunden ist. Falls das Netzwerk noch nicht existiert, zuerst `docker network create cloudflared-net` ausführen. Compose erstellt oder verändert das gemeinsam verwaltete externe Netzwerk absichtlich nicht.
 
-5. Den gewünschten Nod-Release-Pin in `NOD_VERSION` eintragen. Das Image-Workflow-Dispatch oder einen Commit auf `main` ausführen und warten, bis die vier GHCR-Pakete gebaut wurden. Bei einem Fork müssen die Pakete unter **Packages** gegebenenfalls auf „Public“ gestellt werden. Alternativ auf dem VPS `docker login ghcr.io` mit einem Token mit `read:packages` ausführen.
-6. `NOD_IMAGE_TAG` in `.env` auf dieselbe Nod-Version setzen (ohne `nod-v`, z. B. `0.10.6`) und den Stack starten:
+5. Den gewünschten Nod-Release-Pin in `NOD_VERSION` eintragen. Das Image-Workflow-Dispatch oder einen Commit auf `main` ausführen und warten, bis die vier GHCR-Pakete gebaut und sowohl mit Versions-Tag als auch `latest` veröffentlicht wurden. Die Pakete unter **Packages** müssen öffentlich lesbar sein; alternativ auf dem VPS `docker login ghcr.io` mit einem Token mit `read:packages` ausführen.
+6. Den Stack starten:
 
    ```sh
    docker compose pull
@@ -54,20 +54,24 @@ Ein GitHub-Template, um [Nod](https://github.com/n8n-io/nod) auf einem eigenen V
 
 ## RAM-Limits
 
-Die Beispieldatei begrenzt Server auf 1536 MiB, Workspace auf 1024 MiB, Browser auf 2048 MiB und PostgreSQL auf 512 MiB. Runtime und Workspace-Firewall haben zusätzlich feste Limits von 128 MiB und 64 MiB. Die Summe der Obergrenzen liegt damit bei rund 5,2 GiB und lässt etwas Reserve bei etwa 6 GiB verfügbarer VPS-Kapazität. Das sind **Obergrenzen, keine reservierte RAM-Menge**. Wenn Browser- oder Workspace-Aufgaben regelmäßig an ein Container-Limit stoßen, die konkrete Container-Auslastung beobachten und nur bei vorhandenem Host-Puffer schrittweise erhöhen. Bei parallelen Browser-Aufgaben kann Nod mehr Speicher benötigen.
+`compose.yaml` begrenzt Server auf 1536 MiB, Workspace auf 1024 MiB, Browser auf 2048 MiB und PostgreSQL auf 512 MiB. Runtime und Workspace-Firewall haben zusätzlich feste Limits von 128 MiB und 64 MiB. Die Summe der Obergrenzen liegt damit bei rund 5,2 GiB und lässt etwas Reserve bei etwa 6 GiB verfügbarer VPS-Kapazität. Die Standardwerte stehen direkt in Compose und sind dort bei Bedarf anzupassen. Das sind **Obergrenzen, keine reservierte RAM-Menge**. Wenn Browser- oder Workspace-Aufgaben regelmäßig an ein Container-Limit stoßen, die konkrete Container-Auslastung beobachten und nur bei vorhandenem Host-Puffer schrittweise erhöhen. Bei parallelen Browser-Aufgaben kann Nod mehr Speicher benötigen.
 
 ## ServerKit
 
-Dieses Repository ist als GitHub-Template für einen VPS verwendbar. Für den verlässlichsten Betrieb den Stack aus dem geklonten Repository mit Docker Compose starten. Wenn ServerKit in deiner Installation Git-Repositories oder Compose-Anwendungen importieren kann, kann das geklonte Repository dort verbunden werden. Dabei sicherstellen, dass ServerKit die externe Netzdefinition, feste `container_name`-Werte, internen Netzwerke, Volumes und interpolierten Variablen unverändert erhält. Keine zusätzlichen öffentlichen Ports oder Proxy-VHosts für interne Dienste aktivieren.
+Dieses Repository ist als GitHub-Template für einen VPS verwendbar. Für den verlässlichsten Betrieb den Stack aus dem geklonten Repository mit Docker Compose starten. Wenn ServerKit in deiner Installation Git-Repositories oder Compose-Anwendungen importieren kann, kann das geklonte Repository dort verbunden werden. Dabei sicherstellen, dass ServerKit die externe Netzdefinition, feste `container_name`-Werte, internen Netzwerke, Volumes und Umgebungsvariablen-Schlüssel unverändert erhält. Keine zusätzlichen öffentlichen Ports oder Proxy-VHosts für interne Dienste aktivieren.
+
+**Wichtig bei ServerKit-Deployments:** `example.env` wird nicht automatisch geladen. Die Image-Namen (`ghcr.io/gianlucaravior/nod-vps-*:latest`) sind deshalb direkt in `compose.yaml` eingetragen. Geheimnisse stehen in Compose nur als Schlüssel ohne Wert. Trage sie in ServerKit als Variablen der jeweiligen Services ein: beim Server `NOD_AUTH_TOKEN`, `NOD_VAULT_KEY` und `DATABASE_URL`; bei PostgreSQL `POSTGRES_PASSWORD`. `DATABASE_URL` muss dasselbe Passwort enthalten, zum Beispiel `postgresql://nod:<POSTGRES_PASSWORD>@postgres:5432/nod`. Setze die Variablen vor dem Start, nicht erst nach dem Deployment. Für manuelles Compose `example.env` nach `.env` kopieren und die Werte dort eintragen.
+
+Bei einem GitHub-Template, das unter einem **anderen** Eigentümer erstellt wird, müssen die `ghcr.io/gianlucaravior/...`-Image-Adressen geändert werden, weil die Actions des neuen Repositorys unter dessen eigenem Eigentümer veröffentlichen.
 
 Die GHCR-Pakete dieses Forks können privat sein. Für einen privaten Fork braucht der VPS Registry-Zugang; alternativ Packages nach Prüfung öffentlich freigeben. Dieses Template setzt keinen automatisch installierbaren Eintrag im herstellereigenen ServerKit-Katalog voraus.
 
 ## Updates und Wiederherstellung
 
-- Für ein Nod-Upgrade zuerst `NOD_VERSION` aktualisieren, den Workflow abwarten, dann `NOD_IMAGE_TAG` in `.env` angleichen. Geänderte Upstream-Konfigurationen und die Versionsprüfung in `test/deployment.test.mjs` vor dem Update kontrollieren.
+- Für ein Nod-Upgrade `NOD_VERSION` aktualisieren und den Workflow abwarten. Compose verwendet danach das neu veröffentlichte `latest`-Image; `docker compose pull && docker compose up -d --wait` aktualisiert den Stack. Geänderte Upstream-Konfigurationen und die Versionsprüfung in `test/deployment.test.mjs` vor dem Update kontrollieren.
 - Vor Updates alle persistenten Volumes sichern. Insbesondere PostgreSQL und `/var/lib/nod` nicht löschen.
 - Für Wiederherstellung Datenbank, Nod-Daten und den exakt zugehörigen `NOD_VAULT_KEY` zurückspielen. Ohne diesen Schlüssel sind gespeicherte Zugangsdaten nicht entschlüsselbar.
-- Rollback: `NOD_IMAGE_TAG` in `.env` auf die vorherige, noch verfügbare Version setzen und `docker compose pull && docker compose up -d --wait` ausführen.
+- Rollback: Die fünf `image:`-Einträge in `compose.yaml` vorübergehend von `latest` auf die vorherige Versionsnummer setzen (der Workspace verwendet denselben Image-Tag an zwei Stellen), dann `docker compose pull && docker compose up -d --wait` ausführen. Nach dem Rollback die Tags wieder auf `latest` stellen.
 
 ## Sicherheitshinweise
 
