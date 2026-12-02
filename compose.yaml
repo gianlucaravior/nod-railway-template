@@ -1,0 +1,174 @@
+name: nod-vps
+
+services:
+  server:
+    image: ghcr.io/${NOD_IMAGE_OWNER:?Set NOD_IMAGE_OWNER in .env}/nod-vps-server:${NOD_IMAGE_TAG:?Set NOD_IMAGE_TAG in .env}
+    container_name: nod-server
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      NOD_ENVIRONMENT: production
+      NOD_HOST: 0.0.0.0
+      PORT: ${PORT:-4310}
+      NOD_DATA_ROOT: /var/lib/nod
+      NOD_PUBLIC_URL: ${NOD_PUBLIC_URL:-nod.example.com}
+      NOD_AUTH_TOKEN: ${NOD_AUTH_TOKEN:?Set NOD_AUTH_TOKEN in .env}
+      NOD_VAULT_KEY: ${NOD_VAULT_KEY:?Set NOD_VAULT_KEY in .env}
+      NOD_ANALYTICS_ENABLED: ${NOD_ANALYTICS_ENABLED:-false}
+      DATABASE_URL: postgresql://nod:${NOD_POSTGRES_PASSWORD:?Set NOD_POSTGRES_PASSWORD in .env}@postgres:5432/nod
+      DOCKER_HOST: tcp://runtime:2375
+      WORKSPACE_CONTAINER: nod-workspace-nod
+      BROWSER_CONTAINER: nod-browser-nod
+    volumes:
+      - server-data:/var/lib/nod
+      - workspace-data:/var/lib/nod/workspaces
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=1777,size=256m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 512
+    mem_limit: ${NOD_SERVER_MEMORY:-2g}
+    networks: [backend, control, outbound, cloudflared-net]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      runtime:
+        condition: service_started
+      browser:
+        condition: service_healthy
+      workspace:
+        condition: service_started
+    healthcheck:
+      test: [CMD, node, /app/healthcheck.mjs]
+      interval: 15s
+      timeout: 6s
+      retries: 10
+      start_period: 60s
+
+  postgres:
+    image: postgres:17-alpine@sha256:eee6c6e1b0894fa4fe0075eb054af9fd1cf39a35321c2d4110626cfe506411fb
+    container_name: nod-postgres-nod
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nod
+      POSTGRES_PASSWORD: ${NOD_POSTGRES_PASSWORD:?Set NOD_POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: nod
+    mem_limit: ${NOD_POSTGRES_MEMORY:-512m}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U nod -d nod]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  runtime:
+    image: ghcr.io/${NOD_IMAGE_OWNER:?Set NOD_IMAGE_OWNER in .env}/nod-vps-runtime:${NOD_IMAGE_TAG:?Set NOD_IMAGE_TAG in .env}
+    container_name: nod-runtime-nod
+    restart: unless-stopped
+    init: true
+    environment:
+      WORKSPACE_CONTAINER: nod-workspace-nod
+      BROWSER_CONTAINER: nod-browser-nod
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [control]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 128m
+    healthcheck:
+      test: [CMD, node, -e, "const s=require('node:net').connect(2375,'127.0.0.1');s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  browser:
+    image: ghcr.io/${NOD_IMAGE_OWNER:?Set NOD_IMAGE_OWNER in .env}/nod-vps-browser:${NOD_IMAGE_TAG:?Set NOD_IMAGE_TAG in .env}
+    container_name: nod-browser-nod
+    hostname: nod-browser
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    pids_limit: 1024
+    mem_limit: ${NOD_BROWSER_MEMORY:-3g}
+    shm_size: 512m
+    volumes:
+      - browser-data:/data
+    tmpfs:
+      - /tmp:size=512m
+      - /home/node:uid=1000,gid=1000,mode=700,size=256m
+    networks: [browser]
+    healthcheck:
+      test: [CMD, node, -e, "const s=require('node:net').connect('/data/control.sock');s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  workspace:
+    image: ghcr.io/${NOD_IMAGE_OWNER:?Set NOD_IMAGE_OWNER in .env}/nod-vps-workspace:${NOD_IMAGE_TAG:?Set NOD_IMAGE_TAG in .env}
+    container_name: nod-workspace-nod
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 512
+    mem_limit: ${NOD_WORKSPACE_MEMORY:-2g}
+    volumes:
+      - workspace-data:/workspace
+      - workspace-tools:/home/node
+    network_mode: service:workspace-network
+    depends_on:
+      workspace-network:
+        condition: service_healthy
+        restart: true
+    command: [sleep, infinity]
+
+  workspace-network:
+    image: ghcr.io/${NOD_IMAGE_OWNER:?Set NOD_IMAGE_OWNER in .env}/nod-vps-workspace:${NOD_IMAGE_TAG:?Set NOD_IMAGE_TAG in .env}
+    pull_policy: never
+    container_name: nod-workspace-network-nod
+    dns: [1.1.1.1, 8.8.8.8]
+    user: root
+    restart: unless-stopped
+    init: true
+    entrypoint: /usr/local/bin/nod-workspace-network
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs:
+      - /tmp:size=1m
+    pids_limit: 32
+    mem_limit: 64m
+    networks: [workspace]
+    healthcheck:
+      test: [CMD, test, -f, /tmp/network-ready]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+networks:
+  backend:
+    internal: true
+  control:
+    internal: true
+  outbound:
+  browser:
+  workspace:
+  cloudflared-net:
+    external: true
+    name: cloudflared-net
+
+volumes:
+  server-data:
+  postgres-data:
+  workspace-data:
+  workspace-tools:
+  browser-data:
