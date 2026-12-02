@@ -1,0 +1,8 @@
+# Nod's filtered Docker API proxy is sourced from the NOD_VERSION checkout by CI.
+# Keep this base pinned to the same runtime Node version as upstream.
+FROM node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
+WORKDIR /app
+COPY deployment/self-host/docker-proxy.mjs ./docker-proxy.mjs
+USER root
+EXPOSE 2375
+CMD ["node", "/app/docker-proxy.mjs"]
