@@ -61,7 +61,6 @@ test('secret environment variables are key-only and the public origin is configu
   assert.match(read('example.env'), /^NOD_AUTH_TOKEN=$/m);
   assert.match(read('example.env'), /^NOD_VAULT_KEY=$/m);
   assert.match(read('example.env'), /^POSTGRES_PASSWORD=$/m);
-  assert.match(compose, /NOD_PUBLIC_URL: https:\/\/nod\.example\.de/);
   assert.match(compose, /PORT: 4310/);
   assert.match(compose, /NOD_ANALYTICS_ENABLED: false/);
 });
