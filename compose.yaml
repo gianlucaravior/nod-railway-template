@@ -12,7 +12,7 @@ services:
       NOD_HOST: 0.0.0.0
       PORT: 4310
       NOD_DATA_ROOT: /var/lib/nod
-      NOD_PUBLIC_URL: nod.example.com
+      NOD_PUBLIC_URL: 
       NOD_AUTH_TOKEN:
       NOD_VAULT_KEY:
       NOD_ANALYTICS_ENABLED: false

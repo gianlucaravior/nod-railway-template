@@ -13,7 +13,6 @@ Ein GitHub-Template, um [Nod](https://github.com/n8n-io/nod) auf einem eigenen V
 
 - Linux-VPS mit Docker Engine und Docker Compose v2.
 - Das externe Docker-Netzwerk `cloudflared-net` ist bereits vorhanden. Der laufende cloudflared-Container muss diesem Netzwerk ebenfalls angehören.
-- DNS/Tunnel für `nod.rav-cloud.de` leitet auf `http://nod-server:4310`.
 - Mindestens 2 CPU-Kerne und ausreichend Speicherplatz. Nod empfiehlt 8 GB RAM für den gesamten Stack; die unten gesetzten Limits sind ein sparsamer Kompromiss für einen VPS, auf dem diesem Stack etwa 6 GiB zur Verfügung stehen.
 - Die GHCR-Pakete dieses Repositories sind öffentlich lesbar, oder der VPS ist für `ghcr.io` angemeldet.
 
@@ -50,7 +49,7 @@ Ein GitHub-Template, um [Nod](https://github.com/n8n-io/nod) auf einem eigenen V
    docker compose logs -f server
    ```
 
-7. `nod.example.com` öffnen und `NOD_AUTH_TOKEN` aus `.env` eingeben.
+7. `https://nod.example.com` öffnen und `NOD_AUTH_TOKEN` aus `.env` eingeben.
 
 ## RAM-Limits
 
