@@ -43,13 +43,13 @@ test('proxy and workspace names satisfy upstream restrictions and stay private',
   assert.match(compose, /BROWSER_CONTAINER: nod-browser-nod/);
   assert.match(compose, /DOCKER_HOST: tcp:\/\/runtime:2375/);
   assert.match(compose, /\/var\/run\/docker\.sock:\/var\/run\/docker\.sock:ro/);
-  assert.match(compose, /workspace-network:[\s\S]*?cap_add: \[NET_ADMIN\]/);
-  assert.match(compose, /network_mode: service:workspace-network/);
+  assert.match(compose, /tailscale-vpn:[\s\S]*?NET_ADMIN/);
+  assert.match(compose, /network_mode: service:tailscale-vpn/);
 });
 
 test('literal memory ceilings fit the documented 6 GiB VPS budget', () => {
   const limits = [...compose.matchAll(/^\s+mem_limit:\s+(\d+)m$/gm)].map((match) => Number(match[1]));
-  assert.deepEqual(limits.sort((a, b) => a - b), [64, 128, 512, 1024, 1536, 2048]);
+  assert.deepEqual(limits.sort((a, b) => a - b), [128, 128, 512, 1024, 1536, 2048]);
   assert.ok(limits.reduce((sum, value) => sum + value, 0) < 6 * 1024);
   assert.doesNotMatch(compose, /\$\{[^}]+:-[^}]+\}/);
 });
