@@ -87,10 +87,29 @@ services:
       timeout: 3s
       retries: 10
 
+  tailscale-vpn:
+    image: tailscale/tailscale:latest
+    container_name: nod-tailscale-vpn
+    hostname: nod-vps-exit
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      - TS_AUTHKEY=tskey-auth-DEIN_KEY_HIER
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=false
+      - TS_EXTRA_ARGS=--exit-node=100.x.y.z
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+    networks: [browser]
+
   browser:
     image: ghcr.io/gianlucaravior/nod-vps-browser:latest
     container_name: nod-browser-nod
-    hostname: nod-browser
+    network_mode: service:tailscale-vpn
     restart: unless-stopped
     init: true
     cap_drop: [ALL]
@@ -104,7 +123,9 @@ services:
     tmpfs:
       - /tmp:size=512m
       - /home/node:uid=1000,gid=1000,mode=700,size=256m
-    networks: [browser]
+    depends_on:
+      tailscale-vpn:
+        condition: service_started
     healthcheck:
       test: [CMD, node, -e, "const s=require('node:net').connect('/data/control.sock');s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))"]
       interval: 5s
@@ -123,36 +144,11 @@ services:
     volumes:
       - workspace-data:/workspace
       - workspace-tools:/home/node
-    network_mode: service:workspace-network
+    network_mode: service:tailscale-vpn
     depends_on:
-      workspace-network:
-        condition: service_healthy
-        restart: true
+      tailscale-vpn:
+        condition: service_started
     command: [sleep, infinity]
-
-  workspace-network:
-    image: ghcr.io/gianlucaravior/nod-vps-workspace:latest
-    pull_policy: never
-    container_name: nod-workspace-network-nod
-    dns: [1.1.1.1, 8.8.8.8]
-    user: root
-    restart: unless-stopped
-    init: true
-    entrypoint: /usr/local/bin/nod-workspace-network
-    cap_drop: [ALL]
-    cap_add: [NET_ADMIN]
-    security_opt: [no-new-privileges:true]
-    read_only: true
-    tmpfs:
-      - /tmp:size=1m
-    pids_limit: 32
-    mem_limit: 64m
-    networks: [workspace]
-    healthcheck:
-      test: [CMD, test, -f, /tmp/network-ready]
-      interval: 2s
-      timeout: 3s
-      retries: 10
 
 networks:
   backend:
@@ -161,7 +157,6 @@ networks:
     internal: true
   outbound:
   browser:
-  workspace:
   cloudflared-net:
     external: true
     name: cloudflared-net
@@ -172,3 +167,4 @@ volumes:
   workspace-data:
   workspace-tools:
   browser-data:
+  tailscale-state:
