@@ -1,0 +1,171 @@
+name: nod-vps
+
+services:
+  server:
+    image: ghcr.io/gianlucaravior/nod-vps-server:latest
+    container_name: nod-server
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      NOD_ENVIRONMENT: production
+      NOD_HOST: 0.0.0.0
+      PORT: 4310
+      NOD_DATA_ROOT: /var/lib/nod
+      NOD_PUBLIC_URL: 
+      NOD_AUTH_TOKEN:
+      NOD_VAULT_KEY:
+      NOD_ANALYTICS_ENABLED: false
+      DATABASE_URL:
+      DOCKER_HOST: tcp://runtime:2375
+      WORKSPACE_CONTAINER: nod-workspace-nod
+      BROWSER_CONTAINER: nod-browser-nod
+    volumes:
+      - server-data:/var/lib/nod
+      - workspace-data:/var/lib/nod/workspaces
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=1777,size=256m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 512
+    mem_limit: 1536m
+    networks: [backend, control, outbound, cloudflared-net]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      runtime:
+        condition: service_started
+      browser:
+        condition: service_healthy
+      workspace:
+        condition: service_started
+    healthcheck:
+      test: [CMD, node, /app/healthcheck.mjs]
+      interval: 15s
+      timeout: 6s
+      retries: 10
+      start_period: 60s
+
+  postgres:
+    image: postgres:17-alpine@sha256:eee6c6e1b0894fa4fe0075eb054af9fd1cf39a35321c2d4110626cfe506411fb
+    container_name: nod-postgres-nod
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nod
+      POSTGRES_PASSWORD:
+      POSTGRES_DB: nod
+    mem_limit: 512m
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U nod -d nod]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  runtime:
+    image: ghcr.io/gianlucaravior/nod-vps-runtime:latest
+    container_name: nod-runtime-nod
+    restart: unless-stopped
+    init: true
+    environment:
+      WORKSPACE_CONTAINER: nod-workspace-nod
+      BROWSER_CONTAINER: nod-browser-nod
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [control]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 128m
+    healthcheck:
+      test: [CMD, node, -e, "const s=require('node:net').connect(2375,'127.0.0.1');s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  tailscale-vpn:
+    image: tailscale/tailscale:latest
+    container_name: nod-tailscale-vpn
+    hostname: nod-vps-exit
+    restart: unless-stopped
+    mem_limit: 128m
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      - TS_AUTHKEY=tskey-auth-DEIN_KEY_HIER
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=false
+      - TS_EXTRA_ARGS=--exit-node=100.x.y.z
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+    networks: [browser]
+
+  browser:
+    image: ghcr.io/gianlucaravior/nod-vps-browser:latest
+    container_name: nod-browser-nod
+    network_mode: service:tailscale-vpn
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    pids_limit: 1024
+    mem_limit: 2048m
+    shm_size: 512m
+    volumes:
+      - browser-data:/data
+    tmpfs:
+      - /tmp:size=512m
+      - /home/node:uid=1000,gid=1000,mode=700,size=256m
+    depends_on:
+      tailscale-vpn:
+        condition: service_started
+    healthcheck:
+      test: [CMD, node, -e, "const s=require('node:net').connect('/data/control.sock');s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  workspace:
+    image: ghcr.io/gianlucaravior/nod-vps-workspace:latest
+    container_name: nod-workspace-nod
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 512
+    mem_limit: 1024m
+    volumes:
+      - workspace-data:/workspace
+      - workspace-tools:/home/node
+    network_mode: service:tailscale-vpn
+    depends_on:
+      tailscale-vpn:
+        condition: service_started
+    command: [sleep, infinity]
+
+networks:
+  backend:
+    internal: true
+  control:
+    internal: true
+  outbound:
+  browser:
+  cloudflared-net:
+    external: true
+    name: cloudflared-net
+
+volumes:
+  server-data:
+  postgres-data:
+  workspace-data:
+  workspace-tools:
+  browser-data:
+  tailscale-state:
